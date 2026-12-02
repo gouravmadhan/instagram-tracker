@@ -1,23 +1,20 @@
-export default function Panel({ title, hint, count, accent = 'violet', children }) {
-  const accentClasses = {
-    violet: 'text-violet',
-    coral: 'text-coral',
-    leaf: 'text-leaf',
-    amber: 'text-amber',
-    muted: 'text-muted',
-  };
+import { Card, CardHeader } from './ui/Card.jsx';
+import Badge from './ui/Badge.jsx';
+
+const BADGE_TONE = { brand: 'brand', success: 'success', danger: 'danger', warning: 'warning', info: 'info', muted: 'neutral' };
+
+export default function Panel({ icon, tone = 'brand', title, hint, count, children }) {
   return (
-    <section className="rounded-lg border border-hair bg-panel p-5">
-      <div className="flex items-baseline justify-between gap-3 mb-1">
-        <h3 className="font-display text-base text-cream">{title}</h3>
-        {typeof count === 'number' && (
-          <span className={`font-mono text-sm ${accentClasses[accent] || accentClasses.violet}`}>
-            {count}
-          </span>
-        )}
-      </div>
-      {hint && <p className="text-xs text-muted mb-3">{hint}</p>}
-      <div className="max-h-72 overflow-y-auto pr-1">{children}</div>
-    </section>
+    <Card className="flex flex-col p-4 sm:p-5">
+      <CardHeader
+        icon={icon}
+        tone={tone}
+        title={title}
+        description={hint}
+        right={typeof count === 'number' ? <Badge tone={BADGE_TONE[tone]}>{count}</Badge> : null}
+        className="mb-3"
+      />
+      {children}
+    </Card>
   );
 }

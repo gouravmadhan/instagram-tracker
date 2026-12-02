@@ -1,123 +1,271 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { ArrowDownAZ, ArrowUpAZ, ExternalLink, ListPlus, Search, SearchX, Trash2, UserRound, X } from 'lucide-react';
+import { cn } from '../lib/cn.js';
+import Avatar from './ui/Avatar.jsx';
+import Badge from './ui/Badge.jsx';
+import Button from './ui/Button.jsx';
+import { Card, CardHeader } from './ui/Card.jsx';
+import EmptyState from './ui/EmptyState.jsx';
+import Field from './ui/Field.jsx';
+import IconButton from './ui/IconButton.jsx';
+import { ConfirmDialog } from './ui/Modal.jsx';
+import { useToast } from './ui/Toast.jsx';
 
-export default function ListEditor({ title, description, usernames, onAdd, onRemove, onClearAll }) {
+// Mirrors the server's parsing (comma / space / newline separated, optional @)
+// purely to show a live "N ready to add" count. The API still does the real parse.
+function parseNames(text) {
+  const seen = new Set();
+  for (const raw of text.split(/[\s,]+/)) {
+    const clean = raw.trim().replace(/^@/, '');
+    if (clean) seen.add(clean);
+  }
+  return [...seen];
+}
+
+export default function ListEditor({
+  title,
+  description,
+  icon,
+  tone = 'brand',
+  usernames,
+  onAdd,
+  onRemove,
+  onClearAll,
+  split = false,
+}) {
+  const toast = useToast();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [removing, setRemoving] = useState(null);
   const [filter, setFilter] = useState('');
-  const [note, setNote] = useState('');
+  const [descending, setDescending] = useState(false);
+
+  const ready = useMemo(() => parseNames(value), [value]);
 
   async function handleAdd(e) {
     e.preventDefault();
     if (!value.trim()) return;
     setBusy(true);
-    setNote('');
     try {
       const before = usernames.length;
       const result = await onAdd(value);
       const after = result?.usernames?.length ?? before;
-      const addedCount = result?.processed?.length ?? 0;
-      setNote(
-        addedCount > 1
-          ? `Added ${after - before} new (${addedCount} pasted, rest already on the list).`
-          : ''
-      );
+      const pasted = result?.processed?.length ?? 0;
+      const added = after - before;
+      if (pasted > 1) {
+        toast.success(`Added ${added} new to ${title} (${pasted} pasted, ${pasted - added} already on the list).`);
+      } else {
+        toast.success(added > 0 ? `Added to ${title}.` : `Already on ${title}.`);
+      }
       setValue('');
+    } catch (err) {
+      toast.error(err.message);
     } finally {
       setBusy(false);
     }
   }
 
+  async function handleRemove(u) {
+    setRemoving(u);
+    try {
+      await onRemove(u);
+      toast.success(`Removed @${u} from ${title}.`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRemoving(null);
+    }
+  }
+
   async function handleClearAll() {
-    if (usernames.length === 0) return;
-    const confirmed = window.confirm(`Remove all ${usernames.length} usernames from "${title}"? This can't be undone.`);
-    if (!confirmed) return;
     setClearing(true);
     try {
       await onClearAll();
+      toast.success(`Cleared ${title}.`);
+      setConfirmClear(false);
+    } catch (err) {
+      toast.error(err.message);
     } finally {
       setClearing(false);
     }
   }
 
-  const visible = filter
-    ? usernames.filter((u) => u.toLowerCase().includes(filter.toLowerCase()))
-    : usernames;
+  // Same default string sort as before, applied to a copy (never to state),
+  // with an optional reverse.
+  const q = filter.trim().toLowerCase().replace(/^@/, '');
+  const filtered = q ? usernames.filter((u) => u.toLowerCase().includes(q)) : usernames;
+  const sortedList = useMemo(() => {
+    const base = [...filtered].sort();
+    return descending ? base.reverse() : base;
+  }, [filtered, descending]);
+
+  const addForm = (
+    <form onSubmit={handleAdd} noValidate>
+      <Field
+        as="textarea"
+        label="Add usernames"
+        rows={3}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder={'username\nor paste many — commas, spaces or new lines'}
+        hint="The @ is optional. Duplicates are ignored."
+        inputClassName="font-mono resize-y min-h-[5.5rem]"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+      />
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="min-w-0 text-[13px] text-fg-muted" aria-live="polite">
+          {ready.length > 0 ? `${ready.length} ready to add` : ''}
+        </p>
+        <Button type="submit" variant="primary" icon={ListPlus} loading={busy} disabled={ready.length === 0}>
+          {ready.length > 1 ? `Add ${ready.length}` : 'Add'}
+        </Button>
+      </div>
+    </form>
+  );
+
+  const listView = (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="font-display text-[15px] font-semibold text-fg">On this list</h3>
+          <Badge tone="brand">{usernames.length}</Badge>
+        </div>
+        <Button
+          variant="danger"
+          size="sm"
+          icon={Trash2}
+          onClick={() => setConfirmClear(true)}
+          disabled={usernames.length === 0}
+        >
+          Remove all
+        </Button>
+      </div>
+
+      {usernames.length > 5 && (
+        <div className="mb-2 flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-faint"
+            />
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Search this list"
+              aria-label="Search this list"
+              className="h-10 w-full rounded-lg border border-line bg-canvas pl-8 pr-3 text-[16px] text-fg transition-colors placeholder:text-fg-faint hover:border-line-strong focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 sm:h-9 sm:text-[13px]"
+            />
+          </div>
+          <IconButton
+            label={descending ? 'Sorted Z to A — switch to A to Z' : 'Sorted A to Z — switch to Z to A'}
+            icon={descending ? ArrowDownAZ : ArrowUpAZ}
+            onClick={() => setDescending((d) => !d)}
+            aria-pressed={descending}
+            className="border border-line"
+          />
+        </div>
+      )}
+
+      {usernames.length === 0 ? (
+        <EmptyState
+          icon={UserRound}
+          title="No usernames yet"
+          description="Add usernames above and they’ll show up here."
+          className="py-8"
+        />
+      ) : sortedList.length === 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title="No matching usernames"
+          description={`Nothing here matches “${filter.trim()}”.`}
+          className="py-8"
+        />
+      ) : (
+        <ul className={cn('divide-y divide-line/70 overflow-y-auto overscroll-contain pr-1', split ? 'max-h-[26rem] lg:max-h-[32rem]' : 'max-h-[26rem]')}>
+          {sortedList.map((u) => {
+            const url = `https://www.instagram.com/${u}`;
+            return (
+              <li key={u} className="py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group/handle flex min-w-0 flex-1 basis-40 items-center gap-3 rounded-md py-0.5"
+                  >
+                    <Avatar name={u} />
+                    <span className="min-w-0 font-mono text-[13px] text-fg transition-colors [overflow-wrap:anywhere] group-hover/handle:text-brand-hover">
+                      @{u}
+                    </span>
+                  </a>
+                  <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                    <IconButton href={url} icon={ExternalLink} label="Open profile on Instagram" />
+                    <IconButton
+                      tone="danger"
+                      icon={X}
+                      label={`Remove @${u}`}
+                      disabled={removing === u}
+                      onClick={() => handleRemove(u)}
+                    />
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+
+  const confirmDialog = (
+    <ConfirmDialog
+      open={confirmClear}
+      onClose={() => setConfirmClear(false)}
+      onConfirm={handleClearAll}
+      loading={clearing}
+      tone="danger"
+      title={`Remove all from ${title}?`}
+      description={`This removes all ${usernames.length} usernames from “${title}”. It can’t be undone.`}
+      confirmLabel="Remove all"
+    />
+  );
+
+  if (split) {
+    return (
+      <>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Card className="h-fit p-4 sm:p-5">
+            <CardHeader icon={icon} tone={tone} title={title} description={description} className="mb-4" />
+            {addForm}
+          </Card>
+          <Card className="p-4 sm:p-5">{listView}</Card>
+        </div>
+        {confirmDialog}
+      </>
+    );
+  }
 
   return (
-    <section className="rounded-lg border border-hair bg-panel p-5 flex flex-col">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-display text-base text-cream">{title}</h3>
-        <span className="font-mono text-sm text-violet">{usernames.length}</span>
-      </div>
-      <p className="text-xs text-muted mt-1 mb-4">{description}</p>
-
-      <form onSubmit={handleAdd} className="mb-3">
-        <textarea
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={'username\nor paste many at once — comma, space, or newline separated'}
-          rows={2}
-          className="w-full bg-ink border border-hair rounded-md px-3 py-2 text-sm font-mono text-cream placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-violet resize-y"
+    <>
+      <Card className="p-4 sm:p-5">
+        <CardHeader
+          icon={icon}
+          tone={tone}
+          title={title}
+          description={description}
+          right={<Badge tone="brand">{usernames.length}</Badge>}
+          className="mb-4"
         />
-        <div className="flex items-center justify-between mt-2">
-          <p className="text-xs text-muted">{note}</p>
-          <button
-            type="submit"
-            disabled={busy || !value.trim()}
-            className="px-3 py-1.5 rounded-md bg-violet text-ink text-sm font-medium disabled:opacity-40 hover:bg-violet/90 transition-colors"
-          >
-            {busy ? 'Adding…' : 'Add'}
-          </button>
-        </div>
-      </form>
-
-      <div className="flex items-center justify-between gap-2 mb-2">
-        {usernames.length > 8 ? (
-          <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="filter…"
-            className="flex-1 bg-transparent border-b border-hair text-xs text-muted px-1 py-1 focus:outline-none focus:border-violet"
-          />
-        ) : (
-          <span />
-        )}
-        <button
-          onClick={handleClearAll}
-          disabled={clearing || usernames.length === 0}
-          className="text-xs text-muted hover:text-coral transition-colors disabled:opacity-30 disabled:hover:text-muted shrink-0"
-        >
-          {clearing ? 'Removing…' : 'Remove all'}
-        </button>
-      </div>
-
-      <ul className="divide-y divide-hair/60 max-h-64 overflow-y-auto pr-1">
-        {visible.length === 0 && <li className="text-sm text-muted py-3">No usernames yet.</li>}
-        {visible.sort().map((u) => (
-          <li key={u} className="flex items-center justify-between gap-3 py-2 group">
-            <span className="font-mono text-sm text-cream truncate hover:text-violet">
-              <a href={`https://www.instagram.com/${u}`} target="_blank">@{u}</a>
-            </span>
-            <span className="flex items-center gap-3 shrink-0">
-              <a
-                href={`https://www.instagram.com/${u}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs text-muted hover:text-violet transition-colors"
-              >
-                view ↗
-              </a>
-              <button
-                onClick={() => onRemove(u)}
-                className="text-xs text-muted hover:text-coral transition-colors"
-              >
-                remove
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+        {addForm}
+        <div className="my-4 h-px bg-line" aria-hidden="true" />
+        {listView}
+      </Card>
+      {confirmDialog}
+    </>
   );
 }
