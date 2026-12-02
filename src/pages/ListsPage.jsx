@@ -1,13 +1,58 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Ban, Eye, Hourglass, ShieldCheck } from 'lucide-react';
 import ListEditor from '../components/ListEditor.jsx';
+import Alert from '../components/ui/Alert.jsx';
+import SegmentedTabs from '../components/ui/SegmentedTabs.jsx';
+import Skeleton from '../components/ui/Skeleton.jsx';
 import { addToList, clearList, fetchLists, removeFromList } from '../api.js';
 
 const EMPTY = { allowed: [], disabled: [], allowed_pending: [], watchlist: [] };
+
+const LISTS = [
+  {
+    id: 'allowed',
+    title: 'Allowed',
+    short: 'Allowed',
+    icon: ShieldCheck,
+    tone: 'success',
+    description: "Accounts you're fine not being followed back by — excluded from 'not following back'.",
+  },
+  {
+    id: 'disabled',
+    title: 'Disabled / deactivated',
+    short: 'Disabled',
+    icon: Ban,
+    tone: 'danger',
+    description: "Accounts that are gone or deactivated — also excluded from 'not following back'.",
+  },
+  {
+    id: 'allowed_pending',
+    title: 'Allowed pending requests',
+    short: 'Pending',
+    icon: Hourglass,
+    tone: 'warning',
+    description: "Outgoing follow requests you're fine leaving pending indefinitely.",
+  },
+  {
+    id: 'watchlist',
+    title: 'Watchlist',
+    short: 'Watchlist',
+    icon: Eye,
+    tone: 'info',
+    description: "Usernames you just want to keep an eye on and view anytime — doesn't affect any of the analysis.",
+  },
+];
 
 export default function ListsPage({ onRefreshStatus }) {
   const [lists, setLists] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const requested = searchParams.get('list');
+  const activeId = LISTS.some((l) => l.id === requested) ? requested : 'allowed';
+  const active = LISTS.find((l) => l.id === activeId);
 
   useEffect(() => {
     fetchLists()
@@ -37,43 +82,55 @@ export default function ListsPage({ onRefreshStatus }) {
     };
   }
 
-  if (loading) return <p className="text-sm text-muted">Loading lists…</p>;
+  const tabs = LISTS.map((l) => ({
+    id: l.id,
+    label: l.title,
+    shortLabel: l.short,
+    icon: l.icon,
+    count: loading ? null : lists[l.id].length,
+  }));
 
   return (
-    <div className="space-y-6">
-      {error && (
-        <p className="text-sm text-coral bg-coral/10 border border-coral/30 rounded-md px-4 py-3">
-          {error}
+    <div>
+      <header className="mb-5 sm:mb-6">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-fg sm:text-[28px]">Manage lists</h1>
+        <p className="mt-1 text-sm text-fg-muted">
+          Changes here update the analysis on the dashboard immediately — no re-upload needed.
         </p>
+      </header>
+
+      {error && (
+        <Alert tone="danger" title="Couldn’t load your lists" className="mb-4">
+          {error}
+        </Alert>
       )}
-      <p className="text-xs text-muted -mt-2">
-        Changes here update the analysis on the Upload &amp; analyze tab immediately — no re-upload needed.
-      </p>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        <ListEditor
-          title="Allowed"
-          description="Accounts you're fine not being followed back by — excluded from 'not following back'."
-          usernames={lists.allowed}
-          {...makeHandlers('allowed')}
-        />
-        <ListEditor
-          title="Disabled / deactivated"
-          description="Accounts that are gone or deactivated — also excluded from 'not following back'."
-          usernames={lists.disabled}
-          {...makeHandlers('disabled')}
-        />
-        <ListEditor
-          title="Allowed pending requests"
-          description="Outgoing follow requests you're fine leaving pending indefinitely."
-          usernames={lists.allowed_pending}
-          {...makeHandlers('allowed_pending')}
-        />
-        <ListEditor
-          title="Watchlist"
-          description="Usernames you just want to keep an eye on and view anytime — doesn't affect any of the analysis."
-          usernames={lists.watchlist}
-          {...makeHandlers('watchlist')}
-        />
+
+      <SegmentedTabs
+        tabs={tabs}
+        value={activeId}
+        onChange={(id) => setSearchParams(id === 'allowed' ? {} : { list: id }, { replace: true })}
+        label="Lists"
+        idPrefix="lists"
+      />
+
+      <div id="lists-panel" role="tabpanel" aria-labelledby={`lists-${activeId}`} className="mt-4">
+        {loading ? (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
+          </div>
+        ) : (
+          <ListEditor
+            key={activeId}
+            icon={active.icon}
+            tone={active.tone}
+            title={active.title}
+            description={active.description}
+            usernames={lists[activeId]}
+            split
+            {...makeHandlers(activeId)}
+          />
+        )}
       </div>
     </div>
   );
