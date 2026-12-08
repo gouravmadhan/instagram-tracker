@@ -69,7 +69,7 @@ export default function HandleList({
           className="py-8"
         />
       ) : (
-        <ul className="max-h-[26rem] divide-y divide-line/70 overflow-y-auto pr-1 lg:overscroll-contain">
+        <ul className="max-h-[26rem] divide-y divide-line/70 overflow-y-auto pr-1">
           {visible.map((row) => (
             <li key={row.username} className="py-2">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">

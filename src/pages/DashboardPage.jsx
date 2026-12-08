@@ -285,6 +285,7 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
               delta={stats.followersDelta}
               deltaGood="up"
               hint="Accounts following you"
+              onClick={() => jumpTo('connections')}
             />
             <StatCard
               icon={UserCheck}
@@ -293,6 +294,7 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
               value={stats.following}
               delta={stats.followingDelta}
               hint="Accounts you follow"
+              onClick={() => jumpTo('connections')}
             />
             <StatCard
               icon={UserMinus}

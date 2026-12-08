@@ -186,7 +186,7 @@ export default function ListEditor({
           className="py-8"
         />
       ) : (
-        <ul className={cn('divide-y divide-line/70 overflow-y-auto pr-1 lg:overscroll-contain', split ? 'max-h-[26rem] lg:max-h-[32rem]' : 'max-h-[26rem]')}>
+        <ul className={cn('divide-y divide-line/70 overflow-y-auto pr-1', split ? 'max-h-[26rem] lg:max-h-[32rem]' : 'max-h-[26rem]')}>
           {sortedList.map((u) => {
             const url = `https://www.instagram.com/${u}`;
             return (
