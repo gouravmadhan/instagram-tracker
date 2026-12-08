@@ -4,11 +4,14 @@ import {
   ArrowRightLeft,
   Ban,
   BadgeCheck,
+  BellOff,
   Clock,
   Eye,
   Hourglass,
   History,
+  Network,
   PieChart,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -29,6 +32,7 @@ import SnapshotCard from '../components/SnapshotCard.jsx';
 import StatCard from '../components/StatCard.jsx';
 import UploadCard from '../components/UploadCard.jsx';
 import Alert from '../components/ui/Alert.jsx';
+import Button from '../components/ui/Button.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import IconButton from '../components/ui/IconButton.jsx';
@@ -39,6 +43,7 @@ import {
   addToList,
   clearList,
   commitSnapshot,
+  fetchConnections,
   fetchLists,
   fileToBase64,
   removeFromList,
@@ -61,6 +66,7 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
   const [movingUser, setMovingUser] = useState(null);
   const [watchlist, setWatchlist] = useState([]);
   const [watchlistLoading, setWatchlistLoading] = useState(true);
+  const [conn, setConn] = useState({ key: null, data: null, error: '', errKey: null, loading: false });
 
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get('section');
@@ -86,7 +92,9 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
       label: 'Pending requests',
       shortLabel: 'Pending',
       icon: Hourglass,
-      count: analysis ? analysis.pendingAllowed.length + analysis.pendingCanRemove.length : null,
+      count: analysis
+        ? analysis.pendingAllowed.length + analysis.pendingCanRemove.length + analysis.allowedPendingNotSent.length
+        : null,
     },
     {
       id: 'changes',
@@ -102,9 +110,28 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
           analysis.commonAdded.length
         : null,
     },
+    { id: 'connections', label: 'Followers & following', shortLabel: 'Connections', icon: Network, count: null },
     { id: 'watchlist', label: 'Watchlist', shortLabel: 'Watchlist', icon: Eye, count: watchlist.length },
   ];
   const section = sections.some((s) => s.id === requested) ? requested : 'status';
+
+  // The full followers / following lists are fetched lazily the first time the
+  // tab is opened, and again after each new upload (lastUploadAt changes).
+  const connKey = status?.lastUploadAt || 'none';
+  const loadConnections = useCallback(async (key) => {
+    setConn((c) => ({ ...c, loading: true }));
+    try {
+      const data = await fetchConnections();
+      setConn({ key, data, error: '', errKey: null, loading: false });
+    } catch (err) {
+      setConn((c) => ({ ...c, error: err.message, errKey: key, loading: false }));
+    }
+  }, []);
+  useEffect(() => {
+    if (section === 'connections' && analysis && !conn.loading && conn.key !== connKey && conn.errKey !== connKey) {
+      loadConnections(connKey);
+    }
+  }, [section, analysis, connKey, conn.loading, conn.key, conn.errKey, loadConnections]);
 
   function setSection(id) {
     setSearchParams(id === 'status' ? {} : { section: id }, { replace: true });
@@ -484,7 +511,11 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
                 hint="Outgoing follow requests you've explicitly allowed to stay pending."
                 count={analysis.pendingAllowed.length}
               >
-                <HandleList rows={analysis.pendingAllowed} emptyLabel="None." />
+                <HandleList
+                  rows={analysis.pendingAllowed}
+                  emptyLabel="None."
+                  renderActions={removeAction('allowed_pending')}
+                />
               </Panel>
 
               <Panel
@@ -508,7 +539,66 @@ export default function DashboardPage({ status, onUploaded, onRefreshStatus }) {
                   )}
                 />
               </Panel>
+
+              <Panel
+                icon={BellOff}
+                tone="muted"
+                title="Not sending follow request anymore"
+                hint="On your allowed-pending list, but the request is no longer among the ones you've sent — cancelled, accepted or declined."
+                count={analysis.allowedPendingNotSent.length}
+              >
+                <HandleList
+                  rows={analysis.allowedPendingNotSent}
+                  emptyLabel="None."
+                  renderActions={removeAction('allowed_pending')}
+                />
+              </Panel>
             </div>
+          )}
+
+          {section === 'connections' && analysis && (
+            <>
+              {conn.error && conn.key !== connKey ? (
+                <Alert tone="danger" title="Couldn’t load your followers and following">
+                  <p>{conn.error}</p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={RefreshCw}
+                    className="mt-3"
+                    onClick={() => loadConnections(connKey)}
+                  >
+                    Try again
+                  </Button>
+                </Alert>
+              ) : !conn.data || conn.key !== connKey ? (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading">
+                  <Skeleton className="h-96 rounded-xl" />
+                  <Skeleton className="h-96 rounded-xl" />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <Panel
+                    icon={Users}
+                    tone="brand"
+                    title="Followers"
+                    hint="Accounts that follow you, from your current snapshot."
+                    count={conn.data.followers.length}
+                  >
+                    <HandleList rows={conn.data.followers} emptyLabel="No followers in this snapshot." />
+                  </Panel>
+                  <Panel
+                    icon={UserCheck}
+                    tone="info"
+                    title="Following"
+                    hint="Accounts you follow, from your current snapshot."
+                    count={conn.data.following.length}
+                  >
+                    <HandleList rows={conn.data.following} emptyLabel="You aren’t following anyone in this snapshot." />
+                  </Panel>
+                </div>
+              )}
+            </>
           )}
 
           {section === 'changes' && analysis && (

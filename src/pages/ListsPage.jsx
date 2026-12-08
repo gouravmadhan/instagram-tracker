@@ -13,6 +13,7 @@ const LISTS = [
   {
     id: 'allowed',
     title: 'Allowed',
+    tabLabel: 'Allowed',
     short: 'Allowed',
     icon: ShieldCheck,
     tone: 'success',
@@ -21,6 +22,7 @@ const LISTS = [
   {
     id: 'disabled',
     title: 'Disabled / deactivated',
+    tabLabel: 'Disabled',
     short: 'Disabled',
     icon: Ban,
     tone: 'danger',
@@ -29,6 +31,7 @@ const LISTS = [
   {
     id: 'allowed_pending',
     title: 'Allowed pending requests',
+    tabLabel: 'Allowed pending',
     short: 'Pending',
     icon: Hourglass,
     tone: 'warning',
@@ -37,6 +40,7 @@ const LISTS = [
   {
     id: 'watchlist',
     title: 'Watchlist',
+    tabLabel: 'Watchlist',
     short: 'Watchlist',
     icon: Eye,
     tone: 'info',
@@ -84,7 +88,7 @@ export default function ListsPage({ onRefreshStatus }) {
 
   const tabs = LISTS.map((l) => ({
     id: l.id,
-    label: l.title,
+    label: l.tabLabel,
     shortLabel: l.short,
     icon: l.icon,
     count: loading ? null : lists[l.id].length,

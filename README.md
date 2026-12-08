@@ -21,17 +21,24 @@ or public view of anyone's follower data.
   and `pending_follow_requests.json`, saves them as *your* "current"
   snapshot in MongoDB, and compares them against *your* allow/disable lists
   and *your* last **committed** snapshot ("previous").
-- **Manage lists** → add/remove usernames from three lists (paste many at
+- **Manage lists** → add/remove usernames from four lists (paste many at
   once, comma/space/newline separated), stored in Mongo, editable anytime:
   - **Allowed** — accounts you're OK not following you back.
   - **Disabled / deactivated** — accounts that are gone; excluded from the
     "not following back" report.
   - **Allowed pending requests** — outgoing follow requests you're fine
     leaving pending.
+  - **Watchlist** — usernames you just want to keep an eye on; it doesn't
+    affect any analysis.
 - **One-click actions on the analysis itself** — in "Not following back"
   you can move someone straight to Allowed or Disabled; in "Allowed, but not
   followed anymore" you can remove them from Allowed; in "Pending requests —
-  can cancel" you can add them to Allowed pending. Every action recomputes
+  can cancel" you can add them to Allowed pending, and in "Pending requests —
+  allowed" you can remove them again. "Not sending follow request anymore"
+  is computed, not filled in: it lists accounts on your Allowed pending list
+  that are no longer among the follow requests you've sent (cancelled,
+  accepted or declined), with a button to drop them from the list.
+  Every action recomputes
   the analysis live — no re-upload needed to see the effect.
 - **"Move current → previous"** — once you're done reviewing an upload,
   click this to make today's data the new baseline, so your *next* upload
@@ -50,8 +57,9 @@ api/            Vercel serverless functions (Node, ESM)
     logout.js           POST — clear the session cookie
   upload.js       POST — parse zip, compute analysis, save "current" snapshot
   commit.js        POST — copy current → previous
-  lists.js          GET/POST/DELETE — allowed / disabled / allowed_pending
-  status.js         GET — live analysis + snapshot counts (for page load)
+  lists.js          GET/POST/DELETE — allowed / disabled / allowed_pending / watchlist
+  status.js         GET — live analysis + snapshot counts (for page load);
+                    GET ?view=connections — the full current followers/following lists
 lib/            Shared server logic (imported by api/*, not routes themselves)
   db.js             MongoDB connection (cached across warm invocations)
   session.js        Signed JWT session cookie helpers

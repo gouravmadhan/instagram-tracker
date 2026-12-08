@@ -27,8 +27,9 @@ export default function SegmentedTabs({ tabs, value, onChange, label, idPrefix =
       onKeyDown={onKeyDown}
       className={cn('grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1', !fill && 'xl:inline-flex', className)}
     >
-      {tabs.map((t) => {
+      {tabs.map((t, i) => {
         const active = t.id === value;
+        const loneLast = !fill && tabs.length % 2 === 1 && i === tabs.length - 1;
         const Icon = t.icon;
         return (
           <button
@@ -43,6 +44,7 @@ export default function SegmentedTabs({ tabs, value, onChange, label, idPrefix =
             className={cn(
               'flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150',
               !fill && 'xl:min-h-[36px]',
+              loneLast && 'col-span-2 xl:col-span-1',
               active ? 'bg-raised text-fg shadow-sm ring-1 ring-line-strong' : 'text-fg-muted hover:text-fg'
             )}
           >

@@ -11,6 +11,11 @@ export function fetchStatus() {
   return request('/api/status');
 }
 
+// Full current followers / following lists (the latest upload's snapshot).
+export function fetchConnections() {
+  return request('/api/status?view=connections');
+}
+
 export function fetchMe() {
   return request('/api/auth/me');
 }
